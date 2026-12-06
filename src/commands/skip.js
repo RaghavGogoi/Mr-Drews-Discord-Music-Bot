@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getVoiceContext } = require('../services/voiceService');
 const { getOrCreateMusicManager } = require('../managers/musicManager');
-const { createSuccessEmbed, createWarningEmbed, createErrorEmbed } = require('../ui/embeds');
+const { createSuccessEmbed, createWarningEmbed, createErrorEmbed, formatTrackLink, renderTrackTemplate } = require('../ui/embeds');
 const { formatDuration } = require('../services/audioExtractor');
 const { getUserTranslator } = require('../i18n');
 const { getCommandDescLocalizations } = require('../i18n/commandLocalizations');
@@ -41,15 +41,13 @@ module.exports = {
 
     const embed = createSuccessEmbed({
       title: `⏭️ ${t('skippedTitle')}`,
-      description: t('skippedDesc', {
-        title: currentTrack.title.slice(0, 55),
-        url: currentTrack.webpageUrl || currentTrack.url,
+      description: renderTrackTemplate(t, 'skippedDesc', currentTrack, {
         duration: formatDuration(currentTrack.duration, t('live'))
       }),
       fields: nextTrack
         ? [{
             name: `🎵 ${t('npUpNext')}`,
-            value: `**[${nextTrack.title.slice(0, 50)}](${nextTrack.webpageUrl || nextTrack.url})** \`${formatDuration(nextTrack.duration, t('live'))}\``,
+            value: `${formatTrackLink(nextTrack, 85, t('unknownUser'))} \`${formatDuration(nextTrack.duration, t('live'))}\``,
             inline: false
           }]
         : [],

@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getVoiceContext } = require('../services/voiceService');
 const { getOrCreateMusicManager } = require('../managers/musicManager');
-const { createSuccessEmbed, createErrorEmbed } = require('../ui/embeds');
+const { createSuccessEmbed, createErrorEmbed, renderTrackTemplate } = require('../ui/embeds');
 const { cleanupTempFile } = require('../services/fileHandler');
 const { getQueuePositionChoices } = require('../services/autocompleteService');
 const { getUserTranslator } = require('../i18n');
@@ -80,9 +80,7 @@ module.exports = {
 
       const embed = createSuccessEmbed({
         title: `🗑️ ${t('removedTitle')}`,
-        description: t('removedDesc', {
-          title: removed.title.slice(0, 55),
-          url: removed.webpageUrl || removed.url,
+        description: renderTrackTemplate(t, 'removedDesc', removed, {
           pos,
           remaining: musicManager.queue.queue.length
         }),

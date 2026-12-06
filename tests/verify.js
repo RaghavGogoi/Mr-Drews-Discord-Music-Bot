@@ -393,6 +393,120 @@ async function runTests() {
     }
   });
 
+  console.log('\n=== 8. Translator Isolation & Exact Music Metadata Preservation ===');
+  const translator = require('../src/i18n/translator');
+
+  check('protectTokens/restoreTokens keep track link placeholders atomic and handle $ sequences', () => {
+    const sample = i18n.BASE_PACK.pausedDesc;
+    const { masked, tokens } = translator.protectTokens(sample);
+    assert.ok(tokens.some((tok) => tok === '**[{title}]({url})**'), 'Expected atomic track link token');
+    const simulatedTranslation = masked.replace('__T0__', '__ T 0 __');
+    const restored = translator.restoreTokens(simulatedTranslation, tokens);
+    assert.ok(restored.includes('**[{title}]({url})**'));
+    assert.ok(restored.includes('`{elapsed} / {total}`'));
+    assert.strictEqual(translator.isSafeTranslatedTemplate(sample, restored, 'pausedDesc'), true);
+
+    const dollarRestored = translator.restoreTokens('Val __T0__', ['$100 $$ $&']);
+    assert.strictEqual(dollarRestored, 'Val $100 $$ $&');
+  });
+
+  check('isSafeTranslatedTemplate rejects corrupted placeholders, split track links, and leftover tokens', () => {
+    const base = i18n.BASE_PACK.prevDesc;
+    assert.strictEqual(translator.isSafeTranslatedTemplate(base, 'Playing [{title}]({url}) [{duration}]'), false);
+    assert.strictEqual(translator.isSafeTranslatedTemplate(base, 'Playing [ {title} ] ( {url} ) [{duration}] — {artist}'), false);
+    assert.strictEqual(translator.isSafeTranslatedTemplate(base, 'Playing [{title}]({url}) __T0__ [{duration}] — {artist}'), false);
+    assert.strictEqual(translator.isSafeTranslatedTemplate(i18n.BASE_PACK.modalVolTitle, 'X'.repeat(50), 'modalVolTitle'), false);
+  });
+
+  check('Embeds & status messages preserve exact song titles, artists, brackets, symbols, and station details across all languages', () => {
+    const trickyUser = {
+      id: '987654321098765432',
+      username: 'Listener$1',
+      displayAvatarURL: () => 'https://cdn-icons-png.flaticon.com/512/3844/3844724.png'
+    };
+
+    const trickyTracks = [
+      {
+        title: 'YOASOBI - 夜に駆ける [Official Music Video] (4K) $100 {Remix}',
+        artist: 'YOASOBI / Ayase [Official]',
+        duration: 259,
+        url: 'https://example.com/watch?v=test_(1)',
+        webpageUrl: 'https://example.com/watch?v=test_(1)',
+        source: 'Youtube',
+        stationName: 'Lofi Girl - Beats to Relax/Study',
+        bitrate: '320 kbps',
+        requester: trickyUser
+      },
+      {
+        title: 'Pause {npPlaying} $$ $& — तुम ही हो',
+        artist: 'Arijit Singh',
+        duration: 262,
+        url: null,
+        webpageUrl: null,
+        source: 'Custom Upload',
+        requester: trickyUser
+      }
+    ];
+
+    const qm2 = new QueueManager();
+    qm2.current = trickyTracks[0];
+    qm2.add(trickyTracks[1]);
+    qm2.history.push(trickyTracks[1]);
+
+    for (const loc of ['en', 'hi', 'ja', 'ar', 'es-ES', 'ru', 'fr', 'de', 'ta']) {
+      const t = i18n.getTranslator(loc);
+      const np = embeds.createNowPlayingEmbed(
+        trickyTracks[0],
+        { isPaused: false, volume: 100, elapsedSeconds: 30, hasPrevious: true },
+        qm2,
+        'Guild',
+        'Voice',
+        loc
+      ).toJSON();
+
+      assert.strictEqual(np.title, trickyTracks[0].title);
+      assert.strictEqual(np.url, trickyTracks[0].webpageUrl);
+      assert.ok(np.description.includes(trickyTracks[0].artist));
+      assert.ok(np.description.includes(trickyTracks[0].source));
+      assert.ok(np.description.includes(trickyTracks[0].stationName));
+      assert.ok(np.description.includes(trickyTracks[0].bitrate));
+      assert.ok(np.description.includes('00:30') && np.description.includes('04:19'));
+
+      const added = embeds.createAddedToQueueEmbed(trickyTracks[0], 1, qm2, 0, loc).toJSON();
+      assert.strictEqual(added.title, trickyTracks[0].title);
+      assert.ok(added.description.includes(trickyTracks[0].artist));
+      assert.ok(added.description.includes('320 kbps'));
+
+      const station = embeds.createStationEmbed({
+        stationName: '24/7 Synthwave & Cyberpunk Chill',
+        genre: 'Synthwave',
+        track: trickyTracks[0],
+        guildName: 'Guild',
+        channelName: 'Voice',
+        requester: trickyUser,
+        isLofi: false,
+        locale: loc
+      }).toJSON();
+      assert.ok(station.description.includes('YOASOBI - 夜に駆ける \\[Official Music Video\\] (4K) $100 {Remix}'));
+      assert.ok(station.description.includes('https://example.com/watch?v=test_%281%29'));
+      assert.ok(station.description.includes(trickyTracks[0].artist));
+
+      const pausedWithUrl = embeds.renderTrackTemplate(t, 'pausedDesc', trickyTracks[0], {
+        elapsed: '00:30',
+        total: '04:19'
+      });
+      assert.ok(pausedWithUrl.includes('\\[Official Music Video\\]'));
+      assert.ok(pausedWithUrl.includes('https://example.com/watch?v=test_%281%29'));
+
+      const pausedNoUrl = embeds.renderTrackTemplate(t, 'pausedDesc', trickyTracks[1], {
+        elapsed: '00:10',
+        total: '04:22'
+      });
+      assert.ok(pausedNoUrl.includes(trickyTracks[1].title));
+      assert.ok(!pausedNoUrl.includes('undefined') && !pausedNoUrl.includes(']()'));
+    }
+  });
+
   console.log(`\n✅ ALL ${passed} VERIFICATION SUITES PASSED!\n`);
 }
 

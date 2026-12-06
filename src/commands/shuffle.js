@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getVoiceContext } = require('../services/voiceService');
 const { getOrCreateMusicManager } = require('../managers/musicManager');
-const { createSuccessEmbed, createWarningEmbed, createErrorEmbed } = require('../ui/embeds');
+const { createSuccessEmbed, createWarningEmbed, createErrorEmbed, formatTrackLink } = require('../ui/embeds');
 const { getUserTranslator } = require('../i18n');
 const { getCommandDescLocalizations } = require('../i18n/commandLocalizations');
 const { userPreferences } = require('../services/userPreferences');
@@ -43,7 +43,7 @@ module.exports = {
       title: `🔀 ${t('shuffledTitle')}`,
       description: t('shuffledDesc', {
         count,
-        next: nextTrack ? `[${nextTrack.title.slice(0, 45)}](${nextTrack.webpageUrl || nextTrack.url})` : t('none')
+        next: nextTrack ? formatTrackLink(nextTrack, 75, t('unknownUser')) : t('none')
       }),
       user: interaction.user,
       locale: t.locale

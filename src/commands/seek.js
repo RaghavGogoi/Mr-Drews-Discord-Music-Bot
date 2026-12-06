@@ -2,7 +2,7 @@ const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getVoiceContext } = require('../services/voiceService');
 const { getOrCreateMusicManager } = require('../managers/musicManager');
 const { formatDuration } = require('../services/audioExtractor');
-const { createSuccessEmbed, createWarningEmbed, createErrorEmbed, createProgressBar } = require('../ui/embeds');
+const { createSuccessEmbed, createWarningEmbed, createErrorEmbed, createProgressBar, renderTrackTemplate } = require('../ui/embeds');
 const { getUserTranslator } = require('../i18n');
 const { getCommandDescLocalizations, buildDiscordLocalizations } = require('../i18n/commandLocalizations');
 const { userPreferences } = require('../services/userPreferences');
@@ -79,10 +79,8 @@ module.exports = {
       const bar = createProgressBar(seconds, current.duration, 12, t('live'));
       const embed = createSuccessEmbed({
         title: `⏩ ${t('seekTitle')}`,
-        description: `${t('seekDesc', {
-          time: formatDuration(seconds),
-          title: current.title.slice(0, 55),
-          url: current.webpageUrl || current.url
+        description: `${renderTrackTemplate(t, 'seekDesc', current, {
+          time: formatDuration(seconds)
         })}\n${bar}`,
         user: interaction.user,
         locale: t.locale

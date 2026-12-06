@@ -148,6 +148,9 @@ async function prefetchTrackStream(track) {
       if (!track.duration && info.duration) {
         track.duration = Math.round(info.duration);
       }
+      if (track.streamUrl && !track.artist && (info.uploader || info.channel || info.artist)) {
+        track.artist = info.uploader || info.channel || info.artist;
+      }
       if (!track.thumbnail && info.thumbnail) {
         track.thumbnail = info.thumbnail;
       }
@@ -185,7 +188,7 @@ async function extractTracks(query, requester) {
             tracks: [
               {
                 title: s.title,
-                artist: s.artist || ytInfo.uploader || 'Spotify Artist',
+                artist: s.artist || ytInfo.uploader || ytInfo.channel || ytInfo.artist || null,
                 duration: s.duration || Math.round(ytInfo.duration || 0),
                 url: ytInfo.webpage_url || ytInfo.original_url,
                 webpageUrl: ytInfo.webpage_url || ytInfo.original_url,
@@ -206,9 +209,9 @@ async function extractTracks(query, requester) {
       }
 
       // Spotify Playlist or Album
-      const tracks = spotifyResults.map((s, idx) => ({
+      const tracks = spotifyResults.map((s) => ({
         title: s.title,
-        artist: s.artist || 'Spotify Artist',
+        artist: s.artist || null,
         duration: s.duration || 0,
         url: s.url,
         webpageUrl: s.url,
@@ -228,7 +231,7 @@ async function extractTracks(query, requester) {
       return {
         tracks,
         isPlaylist: tracks.length > 1,
-        playlistTitle: tracks.length > 1 ? `Spotify Collection (${tracks.length} tracks)` : null
+        playlistTitle: tracks.length > 1 ? (spotifyResults.playlistTitle || 'Spotify') : null
       };
     }
   }
@@ -245,7 +248,7 @@ async function extractTracks(query, requester) {
             tracks: [
               {
                 title: a.title,
-                artist: a.artist || ytInfo.uploader || 'Apple Music',
+                artist: a.artist || ytInfo.uploader || ytInfo.channel || ytInfo.artist || null,
                 duration: a.duration || Math.round(ytInfo.duration || 0),
                 url: ytInfo.webpage_url || ytInfo.original_url,
                 webpageUrl: ytInfo.webpage_url || ytInfo.original_url,
@@ -267,7 +270,7 @@ async function extractTracks(query, requester) {
 
       const tracks = appleResults.map((a) => ({
         title: a.title,
-        artist: a.artist || 'Apple Music Artist',
+        artist: a.artist || null,
         duration: 0,
         url: a.url,
         webpageUrl: a.url,
@@ -350,7 +353,7 @@ async function extractTracks(query, requester) {
           }
           tracks.push({
             title: item.title || 'Unknown Title',
-            artist: item.uploader || item.channel || 'Unknown Artist',
+            artist: item.uploader || item.channel || item.artist || null,
             duration: Math.round(item.duration || 0),
             url: item.url || item.webpage_url || `https://www.youtube.com/watch?v=${item.id}`,
             webpageUrl: item.webpage_url || item.url || `https://www.youtube.com/watch?v=${item.id}`,
@@ -371,7 +374,7 @@ async function extractTracks(query, requester) {
         return {
           tracks,
           isPlaylist: true,
-          playlistTitle: `${playlistTitle} (${tracks.length} tracks)`
+          playlistTitle
         };
       }
     } catch (err) {
@@ -394,7 +397,7 @@ async function extractTracks(query, requester) {
 
   const track = {
     title: info.title || 'Unknown Title',
-    artist: info.uploader || info.channel || info.artist || 'Unknown Artist',
+    artist: info.uploader || info.channel || info.artist || null,
     duration: Math.round(info.duration || 0),
     url: info.webpage_url || info.original_url || trimmed,
     webpageUrl: info.webpage_url || info.original_url || trimmed,

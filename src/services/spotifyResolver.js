@@ -73,7 +73,7 @@ async function resolveSpotify(url) {
           null;
 
         if (trackList.length > 0) {
-          return trackList.map((t) => {
+          const tracks = trackList.map((t) => {
             const title = t.title || t.name || 'Unknown Title';
             const artist = t.subtitle || entity.artists?.[0]?.name || '';
             const duration = Math.round((t.duration || 0) / 1000);
@@ -89,6 +89,8 @@ async function resolveSpotify(url) {
               source: 'Spotify'
             };
           });
+          tracks.playlistTitle = entity.name || entity.title || null;
+          return tracks;
         }
       }
     }
@@ -109,7 +111,7 @@ async function resolveSpotify(url) {
 
       return [{
         title,
-        artist: 'Spotify',
+        artist: null,
         duration: 0,
         query: `${title} audio`,
         thumbnail,

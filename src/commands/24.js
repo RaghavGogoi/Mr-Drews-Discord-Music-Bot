@@ -169,9 +169,16 @@ module.exports = {
       }
 
       const track = tracks[0];
-      track.title = `🔴 24/7 LIVE: ${station.name}`;
-      track.source = '24/7 Live Radio';
-      if (station.thumbnail) track.thumbnail = station.thumbnail;
+      if (!track.title || track.title === 'Unknown Title') {
+        track.title = station.name;
+      }
+      track.stationName = station.name;
+      if (!track.source) {
+        track.source = '24/7 Live Radio';
+      }
+      if (!track.thumbnail && station.thumbnail) {
+        track.thumbnail = station.thumbnail;
+      }
 
       musicManager.queue.add(track);
 

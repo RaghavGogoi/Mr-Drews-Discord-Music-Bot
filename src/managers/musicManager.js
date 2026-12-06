@@ -11,7 +11,7 @@ const config = require('../config');
 const { QueueManager, LOOP_MODES } = require('./queueManager');
 const { createAudioStream, prefetchTrackStream } = require('../services/audioExtractor');
 const { cleanupTempFile } = require('../services/fileHandler');
-const { createNowPlayingEmbed, createErrorEmbed, createInfoEmbed } = require('../ui/embeds');
+const { createNowPlayingEmbed, createErrorEmbed, createInfoEmbed, renderTrackTemplate } = require('../ui/embeds');
 const { createMusicControllerRows } = require('../ui/components');
 const { getTranslator } = require('../i18n');
 const { userPreferences } = require('../services/userPreferences');
@@ -75,7 +75,7 @@ class MusicManager {
         const errorEmbed = createErrorEmbed({
           title: t('errTitle'),
           description: current
-            ? t('errStreamFailed', { title: current.title.slice(0, 55), url: current.webpageUrl || current.url })
+            ? renderTrackTemplate(t, 'errStreamFailed', current)
             : t('errLoadFailed', { error: err.message.slice(0, 120) }),
           locale
         });
@@ -254,10 +254,7 @@ class MusicManager {
         const t = getTranslator(locale);
         const failEmbed = createErrorEmbed({
           title: t('errTitle'),
-          description: t('errStreamFailed', {
-            title: track.title.slice(0, 55),
-            url: track.webpageUrl || track.url
-          }),
+          description: renderTrackTemplate(t, 'errStreamFailed', track),
           locale
         });
         this.textChannel.send({ embeds: [failEmbed] }).catch(() => {});

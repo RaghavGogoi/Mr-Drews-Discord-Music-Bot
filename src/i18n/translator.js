@@ -14,16 +14,56 @@ function sanitizeCodeFilename(code) {
   return String(code || 'en').replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
+const PLACEHOLDER_REGEX = /\{[a-zA-Z0-9_]+\}/g;
+const LEFTOVER_TOKEN_REGEX = /__?\s*T\s*\d+\s*__?/i;
+
+const COMPONENT_LENGTH_LIMITS = {
+  modalVolTitle: 45,
+  modalVolLabel: 45,
+  langModalTitle: 45,
+  langModalLabel: 45,
+  btnPrev: 80,
+  btnPause: 80,
+  btnResume: 80,
+  btnSkip: 80,
+  btnStop: 80,
+  btnLoop: 80,
+  btnShuffle: 80,
+  btnQueue: 80,
+  btnHistory: 80,
+  btnVol: 80,
+  btnRefresh: 80,
+  btnFirst: 80,
+  btnLast: 80,
+  btnClear: 80,
+  btnPageIndicator: 80,
+  prefsBtnAnyLang: 80,
+  prefsBtnVol: 80,
+  prefsBtnLoop: 80,
+  prefsBtnPrivate: 80,
+  prefsBtnReset: 80,
+  helpCat1: 100,
+  helpCat1Desc: 100,
+  helpCat2: 100,
+  helpCat2Desc: 100,
+  helpCat3: 100,
+  helpCat3Desc: 100,
+  helpCat4: 100,
+  helpCat4Desc: 100
+};
+
 /**
- * Replaces `{var}` placeholders and inline code blocks with numbered markers
- * so translation engines do not corrupt template tokens or slash command names.
+ * Replaces Markdown links containing placeholders (`**[{title}]({url})**`), `{var}` placeholders,
+ * and inline code blocks with atomic markers so translation engines never split, translate, or alter
+ * music titles, artist names, URLs, or template variables.
  *
  * @param {string} text
  * @returns {{ masked: string, tokens: string[] }}
  */
 function protectTokens(text) {
   const tokens = [];
-  const masked = text.replace(/(\{[a-zA-Z0-9_]+\}|`[^`]+`)/g, (match) => {
+  const tokenPattern = /(\*\*\[[^\]]*\{[a-zA-Z0-9_]+\}[^\]]*\]\([^)]+\)\*\*|\[[^\]]*\{[a-zA-Z0-9_]+\}[^\]]*\]\([^)]+\)|\{[a-zA-Z0-9_]+\}|`[^`]+`)/g;
+  const masked = String(text || '').replace(tokenPattern, (match) => {
     const id = tokens.length;
     tokens.push(match);
     return `__T${id}__`;
@@ -33,17 +73,54 @@ function protectTokens(text) {
 
 /**
  * Restores masked placeholders and code tokens after translation.
+ * Uses a function replacer so `$` sequences are never misinterpreted.
+ *
  * @param {string} translated
  * @param {string[]} tokens
  * @returns {string}
  */
 function restoreTokens(translated, tokens) {
-  let result = translated;
+  let result = String(translated || '');
   tokens.forEach((tok, idx) => {
-    const pattern = new RegExp(`__\\s*T\\s*${idx}\\s*__`, 'gi');
-    result = result.replace(pattern, tok);
+    const pattern = new RegExp(`__?\\s*T\\s*${idx}\\s*__?`, 'gi');
+    result = result.replace(pattern, () => tok);
   });
   return result;
+}
+
+/**
+ * Verifies that a translated template preserves every placeholder, markdown track link,
+ * and Discord component length constraint from the English base template.
+ *
+ * @param {string} original
+ * @param {string} candidate
+ * @param {string} [key]
+ * @returns {boolean}
+ */
+function isSafeTranslatedTemplate(original, candidate, key = '') {
+  if (typeof original !== 'string' || typeof candidate !== 'string') return false;
+  const trimmed = candidate.trim();
+  if (!trimmed) return false;
+  if (LEFTOVER_TOKEN_REGEX.test(trimmed)) return false;
+
+  const expectedVars = (original.match(PLACEHOLDER_REGEX) || []).slice().sort();
+  const actualVars = (trimmed.match(PLACEHOLDER_REGEX) || []).slice().sort();
+  if (expectedVars.length !== actualVars.length) return false;
+  for (let i = 0; i < expectedVars.length; i++) {
+    if (expectedVars[i] !== actualVars[i]) return false;
+  }
+
+  // Ensure clickable track title link syntax stays intact
+  if (original.includes('[{title}]({url})') && !trimmed.includes('[{title}]({url})')) {
+    return false;
+  }
+
+  const maxLen = COMPONENT_LENGTH_LIMITS[key];
+  if (maxLen && trimmed.length > maxLen) {
+    return false;
+  }
+
+  return true;
 }
 
 /**
@@ -170,7 +247,9 @@ async function translateAndCachePack(targetLang, basePack) {
 
         chunk.forEach(([key, originalVal], idx) => {
           const restored = restoreTokens(translatedTexts[idx] || originalVal, maskedItems[idx].tokens);
-          translatedPack[key] = restored || originalVal;
+          translatedPack[key] = isSafeTranslatedTemplate(originalVal, restored, key)
+            ? restored
+            : originalVal;
         });
       }
 
@@ -197,6 +276,7 @@ async function translateAndCachePack(targetLang, basePack) {
 module.exports = {
   protectTokens,
   restoreTokens,
+  isSafeTranslatedTemplate,
   loadCachedPack,
   translateAndCachePack
 };

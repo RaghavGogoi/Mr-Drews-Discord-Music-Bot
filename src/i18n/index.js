@@ -10,7 +10,11 @@ const {
   formatLanguageLabel,
   getLanguageAutocompleteChoices
 } = require('./languages');
-const { loadCachedPack, translateAndCachePack } = require('./translator');
+const {
+  loadCachedPack,
+  translateAndCachePack,
+  isSafeTranslatedTemplate
+} = require('./translator');
 const { userPreferences } = require('../services/userPreferences');
 
 const PACKS_DIR = path.join(__dirname, 'packs');
@@ -101,7 +105,31 @@ function interpolate(template, vars = {}) {
 }
 
 /**
+ * Resolves a safe template string for `key` from `pack`, validating against `BASE_PACK` so
+ * cached/translated templates can never drop or alter music placeholders (`{title}`, `{artist}`, `{url}`, etc.).
+ *
+ * @param {object} pack
+ * @param {string} key
+ * @returns {string}
+ */
+function resolveSafeTemplate(pack, key) {
+  const baseVal = typeof BASE_PACK[key] === 'string' ? BASE_PACK[key] : null;
+  const candidate = pack && typeof pack[key] === 'string' ? pack[key] : null;
+
+  if (candidate && baseVal) {
+    if (isSafeTranslatedTemplate(baseVal, candidate, key)) {
+      return candidate;
+    }
+    return baseVal;
+  }
+
+  return candidate || baseVal || key;
+}
+
+/**
  * Translates a single UI key for a given language tag.
+ * User-supplied or track-metadata values in `vars` (`{title}`, `{artist}`, `{url}`, etc.)
+ * are substituted verbatim in a single pass and never translated.
  *
  * @param {string} langCode
  * @param {string} key
@@ -110,9 +138,7 @@ function interpolate(template, vars = {}) {
  */
 function t(langCode, key, vars = {}) {
   const { pack } = resolvePack(langCode);
-  const template = (pack && typeof pack[key] === 'string' ? pack[key] : null)
-    || (typeof BASE_PACK[key] === 'string' ? BASE_PACK[key] : key);
-  return interpolate(template, vars);
+  return interpolate(resolveSafeTemplate(pack, key), vars);
 }
 
 /**
@@ -121,11 +147,7 @@ function t(langCode, key, vars = {}) {
  */
 function getTranslator(langCode = 'en') {
   const { pack, source, resolvedCode } = resolvePack(langCode);
-  const fn = (key, vars = {}) => {
-    const template = (pack && typeof pack[key] === 'string' ? pack[key] : null)
-      || (typeof BASE_PACK[key] === 'string' ? BASE_PACK[key] : key);
-    return interpolate(template, vars);
-  };
+  const fn = (key, vars = {}) => interpolate(resolveSafeTemplate(pack, key), vars);
   fn.locale = langCode || 'en';
   fn.packLocale = resolvedCode;
   fn.source = source;

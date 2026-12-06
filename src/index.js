@@ -34,6 +34,8 @@ const {
   createErrorEmbed,
   createWarningEmbed,
   createVolumeBar,
+  formatTrackLink,
+  renderTrackTemplate,
   HELP_PAGES_COUNT
 } = require('./ui/embeds');
 const { formatDuration } = require('./services/audioExtractor');
@@ -363,15 +365,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
       const embed = createSuccessEmbed({
         title: isPaused ? `⏸️ ${t('pausedTitle')}` : `▶️ ${t('resumedTitle')}`,
         description: isPaused
-          ? t('pausedDesc', {
-              title: (current?.title || t('unknownUser')).slice(0, 50),
-              url: current?.webpageUrl || current?.url || '',
+          ? renderTrackTemplate(t, 'pausedDesc', current, {
               elapsed: formatDuration(elapsed),
               total: formatDuration(current?.duration, t('live'))
             })
-          : t('resumedDesc', {
-              title: (current?.title || t('unknownUser')).slice(0, 50),
-              url: current?.webpageUrl || current?.url || '',
+          : renderTrackTemplate(t, 'resumedDesc', current, {
               elapsed: formatDuration(elapsed),
               total: formatDuration(current?.duration, t('live')),
               vol: musicManager.volume
@@ -388,15 +386,13 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
       const embed = createSuccessEmbed({
         title: `⏭️ ${t('skippedTitle')}`,
-        description: t('skippedDesc', {
-          title: (current?.title || t('unknownUser')).slice(0, 50),
-          url: current?.webpageUrl || current?.url || '',
+        description: renderTrackTemplate(t, 'skippedDesc', current, {
           duration: formatDuration(current?.duration, t('live'))
         }),
         fields: next
           ? [{
               name: `🎵 ${t('npUpNext')}`,
-              value: `**[${next.title.slice(0, 48)}](${next.webpageUrl || next.url})** \`${formatDuration(next.duration, t('live'))}\``,
+              value: `${formatTrackLink(next, 85, t('unknownUser'))} \`${formatDuration(next.duration, t('live'))}\``,
               inline: false
             }]
           : [],
@@ -412,9 +408,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
       if (success && prevTrack) {
         const embed = createSuccessEmbed({
           title: `⏮️ ${t('prevTitle')}`,
-          description: t('prevDesc', {
-            title: prevTrack.title.slice(0, 50),
-            url: prevTrack.webpageUrl || prevTrack.url,
+          description: renderTrackTemplate(t, 'prevDesc', prevTrack, {
             duration: formatDuration(prevTrack.duration, t('live')),
             artist: prevTrack.artist || t('unknownArtist')
           }),
@@ -469,7 +463,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
           title: `🔀 ${t('shuffledTitle')}`,
           description: t('shuffledDesc', {
             count: musicManager.queue.queue.length,
-            next: next ? `[${next.title.slice(0, 45)}](${next.webpageUrl || next.url})` : t('none')
+            next: next ? formatTrackLink(next, 75, t('unknownUser')) : t('none')
           }),
           locale: t.locale
         })],

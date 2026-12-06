@@ -8,13 +8,90 @@ const BOT_ICON = 'https://cdn-icons-png.flaticon.com/512/3844/3844724.png';
 const HELP_PAGES_COUNT = 4;
 
 /**
- * Escapes square brackets in titles so `[Title](url)` markdown links never break.
+ * Normalizes whitespace in metadata titles without mutating characters or surrogate pairs.
+ * @param {string} text
+ * @param {number} [maxLen=256]
+ * @returns {string}
  */
-function safeLinkTitle(title, maxLen = 55) {
-  return String(title || '')
-    .slice(0, maxLen)
-    .replace(/\[/g, '(')
-    .replace(/\]/g, ')');
+function truncateText(text, maxLen = 256) {
+  const normalized = String(text || '').replace(/[\r\n\t]+/g, ' ').trim();
+  if (!normalized || normalized.length <= maxLen) return normalized;
+  const chars = Array.from(normalized);
+  if (chars.length <= maxLen) return normalized;
+  return `${chars.slice(0, Math.max(1, maxLen - 1)).join('')}…`;
+}
+
+/**
+ * Escapes square brackets inside markdown links (`[Title](url)`) using backslash escapes
+ * so original characters like `[Official Video]` or `[Remix]` stay intact visually.
+ */
+function safeLinkTitle(title, maxLen = 100) {
+  return truncateText(title, maxLen)
+    .replace(/\\/g, '\\\\')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]');
+}
+
+/**
+ * Validates and safely encodes parentheses/spaces in `http(s)` URLs for Markdown links.
+ */
+function safeLinkUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.href.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Validates `http(s)` URLs for EmbedBuilder `.setURL(...)`.
+ */
+function safeEmbedUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return undefined;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {}
+  return undefined;
+}
+
+/**
+ * Renders a clickable bold track link without ever truncating mid-character or producing broken URLs.
+ */
+function formatTrackLink(track, maxLen = 100, fallback = 'Unknown') {
+  const rawTitle = track?.title ? String(track.title) : fallback;
+  const url = safeLinkUrl(track?.webpageUrl || track?.url);
+  if (!url) {
+    return `**${truncateText(rawTitle, maxLen)}**`;
+  }
+  return `**[${safeLinkTitle(rawTitle, maxLen)}](${url})**`;
+}
+
+/**
+ * Renders a localized track action template (`pausedDesc`, `skippedDesc`, etc.) while keeping
+ * exact raw title/brackets intact and gracefully handling tracks without external URLs.
+ */
+function renderTrackTemplate(t, key, track, extraVars = {}, maxLen = 100) {
+  const rawTitle = track?.title ? String(track.title) : t('unknownUser');
+  const url = safeLinkUrl(track?.webpageUrl || track?.url);
+  if (url) {
+    return t(key, {
+      ...extraVars,
+      title: safeLinkTitle(rawTitle, maxLen),
+      url
+    });
+  }
+  const safeName = truncateText(rawTitle, maxLen);
+  return t(key, {
+    ...extraVars,
+    title: '__TRACK_TITLE_TOKEN__',
+    url: '__TRACK_URL_TOKEN__'
+  }).replace(/\[__TRACK_TITLE_TOKEN__\]\(__TRACK_URL_TOKEN__\)/g, () => safeName);
 }
 
 const RADIO_GENRE_LABELS = {
@@ -85,16 +162,21 @@ function createNowPlayingEmbed(track, playerState, queueManager, guildName, chan
     ? `\`${queueLen} • ${formatDuration(queueManager.getTotalDuration(), t('live'))}\``
     : `\`${t('empty')}\``;
 
+  const metaParts = [`👤 **${artist}**`, `📡 \`${source}\``];
+  if (track.stationName) metaParts.push(`📻 \`${truncateText(track.stationName, 60)}\``);
+  if (track.bitrate) metaParts.push(`🎚️ \`${track.bitrate}\``);
+  metaParts.push(`🎧 ${requesterMention}`);
+
   const embed = new EmbedBuilder()
     .setColor(isPaused ? config.COLORS.PAUSED : config.COLORS.PLAYING)
     .setAuthor({
       name: `${isPaused ? '⏸️' : '🎵'} ${isPaused ? t('npPaused') : t('npPlaying')}`,
       iconURL: track.requester?.displayAvatarURL?.() || BOT_ICON
     })
-    .setTitle(track.title.slice(0, 200))
-    .setURL(track.webpageUrl || (track.isLocalFile ? undefined : track.url))
+    .setTitle(truncateText(track.title, 256) || t('npPlaying'))
+    .setURL(safeEmbedUrl(track.webpageUrl || (track.isLocalFile ? undefined : track.url)))
     .setDescription(
-      `👤 **${artist}** • 📡 \`${source}\` • 🎧 ${requesterMention}\n\n${progressBar}`
+      `${metaParts.join(' • ')}\n\n${progressBar}`
     )
     .addFields(
       { name: `${volIcon} ${t('npVolume')}`, value: `\`${playerState.volume}%\``, inline: true },
@@ -112,7 +194,7 @@ function createNowPlayingEmbed(track, playerState, queueManager, guildName, chan
     const nextDur = formatDuration(nextTrack.duration, t('live'));
     embed.addFields({
       name: `⏭️ ${t('npUpNext')}`,
-      value: `**[${safeLinkTitle(nextTrack.title, 55)}](${nextTrack.webpageUrl || nextTrack.url})** \`${nextDur}\``,
+      value: `${formatTrackLink(nextTrack, 85, t('unknownUser'))} \`${nextDur}\``,
       inline: false
     });
   }
@@ -150,15 +232,18 @@ function createAddedToQueueEmbed(track, position, queueManager, currentTrackRema
     duration: formatDuration(queueManager.getTotalDuration(), t('live'))
   });
 
+  const addedMeta = [`👤 **${track.artist || t('unknownArtist')}**`, `📡 \`${track.source || 'Web'}\``];
+  if (track.bitrate) addedMeta.push(`🎚️ \`${track.bitrate}\``);
+
   const embed = new EmbedBuilder()
     .setColor(config.COLORS.SUCCESS)
     .setAuthor({
       name: isPlayingNext ? `▶️ ${t('playingNextHeader')}` : `✅ ${t('addedHeader')}`,
       iconURL: track.requester?.displayAvatarURL?.() || BOT_ICON
     })
-    .setTitle(track.title.slice(0, 200))
-    .setURL(track.webpageUrl || (track.isLocalFile ? undefined : track.url))
-    .setDescription(`👤 **${track.artist || t('unknownArtist')}** • 📡 \`${track.source || 'Web'}\``)
+    .setTitle(truncateText(track.title, 256) || t('addedHeader'))
+    .setURL(safeEmbedUrl(track.webpageUrl || (track.isLocalFile ? undefined : track.url)))
+    .setDescription(addedMeta.join(' • '))
     .addFields(
       { name: `⏱️ ${t('duration')}`, value: `\`${formatDuration(track.duration, t('live'))}\``, inline: true },
       { name: `🔢 ${t('position')}`, value: `\`${posBadge}\``, inline: true },
@@ -183,11 +268,9 @@ function createAddedToQueueEmbed(track, position, queueManager, currentTrackRema
 function createPlaylistAddedEmbed(playlistTitle, count, queueManager, requester, firstTrack, _lastTrack, locale = 'en') {
   const t = getTranslator(locale);
   const totalSecs = queueManager.getTotalDuration();
-  const firstTitle = firstTrack ? safeLinkTitle(firstTrack.title, 50) : t('none');
-  const firstUrl = firstTrack ? (firstTrack.webpageUrl || firstTrack.url) : '';
 
   const desc = firstTrack
-    ? t('playlistDesc', { count, title: firstTitle, url: firstUrl })
+    ? renderTrackTemplate(t, 'playlistDesc', firstTrack, { count }, 85)
     : `**${count}**`;
 
   const embed = new EmbedBuilder()
@@ -196,7 +279,7 @@ function createPlaylistAddedEmbed(playlistTitle, count, queueManager, requester,
       name: `🎶 ${t('playlistHeader')}`,
       iconURL: requester?.displayAvatarURL?.() || BOT_ICON
     })
-    .setTitle(playlistTitle.slice(0, 200))
+    .setTitle(truncateText(playlistTitle, 256) || t('playlistHeader'))
     .setDescription(desc)
     .addFields(
       { name: `📦 ${t('addedCount')}`, value: `\`${count}\``, inline: true },
@@ -232,7 +315,7 @@ function createQueueEmbed(queueManager, page = 1, locale = 'en') {
   const lines = [];
   if (current) {
     const dur = formatDuration(current.duration, t('live'));
-    lines.push(`▶️ **${t('queueNow')}:** **[${safeLinkTitle(current.title, 58)}](${current.webpageUrl || current.url})** \`${dur}\``);
+    lines.push(`▶️ **${t('queueNow')}:** ${formatTrackLink(current, 75, t('unknownUser'))} \`${dur}\``);
   } else {
     lines.push(`⏸️ *${t('queueNothingPlaying')}*`);
   }
@@ -250,7 +333,7 @@ function createQueueEmbed(queueManager, page = 1, locale = 'en') {
       const pos = String(startIndex + i + 1).padStart(2, '0');
       const dur = formatDuration(tr.duration, t('live'));
       const req = tr.requester ? `<@${tr.requester.id}>` : t('unknownUser');
-      lines.push(`\`${pos}.\` **[${safeLinkTitle(tr.title, 48)}](${tr.webpageUrl || tr.url})** \`${dur}\` • ${req}`);
+      lines.push(`\`${pos}.\` ${formatTrackLink(tr, 65, t('unknownUser'))} \`${dur}\` • ${req}`);
     }
   }
 
@@ -290,7 +373,7 @@ function createHistoryEmbed(queueManager, page = 1, locale = 'en') {
       const pos = String(startIndex + i + 1).padStart(2, '0');
       const dur = formatDuration(tr.duration, t('live'));
       const req = tr.requester ? `<@${tr.requester.id}>` : t('unknownUser');
-      lines.push(`\`${pos}.\` **[${safeLinkTitle(tr.title, 48)}](${tr.webpageUrl || tr.url})** \`${dur}\` • ${req}`);
+      lines.push(`\`${pos}.\` ${formatTrackLink(tr, 65, t('unknownUser'))} \`${dur}\` • ${req}`);
     }
   }
 
@@ -339,6 +422,11 @@ function createStationEmbed({
 }) {
   const t = getTranslator(locale);
   const color = isLofi ? config.COLORS.PLAYING : 0xE74C3C;
+  const trackArtist = track?.artist || t('unknownArtist');
+  const trackSource = track?.source || (isLofi ? '24/7 Lofi' : '24/7 Live Radio');
+  const streamLine = track?.title
+    ? `\n🎵 ${formatTrackLink(track, 95, stationName)}\n👤 **${trackArtist}** • 📡 \`${trackSource}\``
+    : '';
 
   const embed = new EmbedBuilder()
     .setColor(color)
@@ -346,8 +434,9 @@ function createStationEmbed({
       name: isLofi ? `☕ ${t('lofiHeader')}` : `🔴 ${t('radioHeader')}`,
       iconURL: requester?.displayAvatarURL?.() || BOT_ICON
     })
-    .setTitle(stationName)
-    .setDescription(t('stationDesc', { channel: channelName }))
+    .setTitle(truncateText(stationName, 256))
+    .setURL(safeEmbedUrl(track?.webpageUrl || track?.url))
+    .setDescription(`${t('stationDesc', { channel: channelName })}${streamLine}`)
     .addFields(
       { name: `🎭 ${t('vibe')}`, value: `\`${genre || '24/7'}\``, inline: true },
       { name: `🔊 ${t('channel')}`, value: `\`${channelName}\``, inline: true },
@@ -531,6 +620,12 @@ function createInfoEmbed({
 }
 
 module.exports = {
+  truncateText,
+  safeLinkTitle,
+  safeLinkUrl,
+  safeEmbedUrl,
+  formatTrackLink,
+  renderTrackTemplate,
   createProgressBar,
   createVolumeBar,
   createNowPlayingEmbed,

@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getVoiceContext } = require('../services/voiceService');
 const { getOrCreateMusicManager } = require('../managers/musicManager');
-const { createSuccessEmbed, createWarningEmbed, createErrorEmbed } = require('../ui/embeds');
+const { createSuccessEmbed, createWarningEmbed, createErrorEmbed, renderTrackTemplate } = require('../ui/embeds');
 const { formatDuration } = require('../services/audioExtractor');
 const { getUserTranslator } = require('../i18n');
 const { getCommandDescLocalizations } = require('../i18n/commandLocalizations');
@@ -41,9 +41,7 @@ module.exports = {
     if (success) {
       const embed = createSuccessEmbed({
         title: `⏮️ ${t('prevTitle')}`,
-        description: t('prevDesc', {
-          title: prevTrack.title.slice(0, 55),
-          url: prevTrack.webpageUrl || prevTrack.url,
+        description: renderTrackTemplate(t, 'prevDesc', prevTrack, {
           duration: formatDuration(prevTrack.duration, t('live')),
           artist: prevTrack.artist || t('unknownArtist')
         }),
