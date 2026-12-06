@@ -4,13 +4,10 @@ const {
   ButtonStyle,
   ComponentType
 } = require('discord.js');
+const { t } = require('../i18n');
 
 /**
  * Extracts the target page number from a pagination button custom_id.
- * Works with both:
- * - Prefix with action and page: 'help_page_next_3', 'queue_page_first_1'
- * - Legacy format: 'queue_page_3'
- *
  * @param {string} customId
  * @returns {number}
  */
@@ -23,21 +20,23 @@ function extractPageFromCustomId(customId) {
 }
 
 /**
- * Builds a standardized 5-button pagination row with guaranteed unique custom_ids:
- * [⏮️ First] [◀️ Prev] [📄 Page X / Y] [Next ▶️] [⏭️ Last]
+ * Builds a compact, clean 5-button pagination row that fits effortlessly on mobile & desktop
+ * in every language: [⏮️] [◀️] [📄 1 / 3] [▶️] [⏭️]
  *
  * @param {object} options
- * @param {number} options.currentPage - 1-based current page
- * @param {number} options.totalPages - Total available pages (>= 1)
- * @param {string} options.prefix - Prefix for customId (e.g. 'queue_page_')
- * @param {boolean} [options.disabled=false] - Whether to disable all buttons
+ * @param {number} options.currentPage
+ * @param {number} options.totalPages
+ * @param {string} options.prefix
+ * @param {boolean} [options.disabled=false]
+ * @param {string} [options.locale='en']
  * @returns {ActionRowBuilder<ButtonBuilder>}
  */
 function buildPaginationButtons({
   currentPage,
   totalPages,
   prefix = 'page_',
-  disabled = false
+  disabled = false,
+  locale = 'en'
 }) {
   const safeTotal = Math.max(1, totalPages || 1);
   const page = Math.max(1, Math.min(currentPage || 1, safeTotal));
@@ -46,39 +45,36 @@ function buildPaginationButtons({
 
   const prevTarget = Math.max(1, page - 1);
   const nextTarget = Math.min(safeTotal, page + 1);
+  const indicatorLabel = t(locale, 'btnPageIndicator', { page, total: safeTotal }).slice(0, 80);
 
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`${prefix}first_1`)
-      .setLabel('First')
       .setEmoji('⏮️')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || isFirst),
 
     new ButtonBuilder()
       .setCustomId(`${prefix}prev_${prevTarget}`)
-      .setLabel('Prev')
       .setEmoji('◀️')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || isFirst),
 
     new ButtonBuilder()
       .setCustomId(`${prefix}indicator`)
-      .setLabel(`Page ${page} / ${safeTotal}`)
+      .setLabel(indicatorLabel)
       .setEmoji('📄')
       .setStyle(ButtonStyle.Primary)
       .setDisabled(true),
 
     new ButtonBuilder()
       .setCustomId(`${prefix}next_${nextTarget}`)
-      .setLabel('Next')
       .setEmoji('▶️')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || isLast),
 
     new ButtonBuilder()
       .setCustomId(`${prefix}last_${safeTotal}`)
-      .setLabel('Last')
       .setEmoji('⏭️')
       .setStyle(ButtonStyle.Secondary)
       .setDisabled(disabled || isLast)
@@ -87,19 +83,6 @@ function buildPaginationButtons({
 
 /**
  * Calculates pagination slice indexes and bounds metadata.
- *
- * @param {number} totalItems
- * @param {number} requestedPage
- * @param {number} [itemsPerPage=10]
- * @returns {{
- *   totalPages: number,
- *   currentPage: number,
- *   startIndex: number,
- *   endIndex: number,
- *   itemsOnPage: number,
- *   hasPrev: boolean,
- *   hasNext: boolean
- * }}
  */
 function getPaginationMeta(totalItems, requestedPage = 1, itemsPerPage = 10) {
   const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
@@ -121,15 +104,6 @@ function getPaginationMeta(totalItems, requestedPage = 1, itemsPerPage = 10) {
 
 /**
  * Interactive message collector paginator for commands that generate dynamic pages.
- *
- * @param {object} options
- * @param {import('discord.js').ChatInputCommandInteraction} options.interaction
- * @param {Array<import('discord.js').EmbedBuilder>|Function} options.pages - Array of Embeds or function (pageIndex) => EmbedBuilder
- * @param {number} [options.initialPage=1] - 1-based initial page
- * @param {number} [options.timeout=120000] - Collector timeout in milliseconds
- * @param {Array<ActionRowBuilder>} [options.extraRows=[]] - Optional additional action rows
- * @param {string} [options.prefix='dyn_page_'] - Custom ID prefix
- * @returns {Promise<import('discord.js').Message>}
  */
 async function paginateEmbed({
   interaction,
@@ -137,20 +111,21 @@ async function paginateEmbed({
   initialPage = 1,
   timeout = 120000,
   extraRows = [],
-  prefix = 'dyn_page_'
+  prefix = 'dyn_page_',
+  locale = 'en'
 }) {
   const isFunction = typeof pages === 'function';
   const totalPages = isFunction ? pages.totalPages || 1 : pages.length;
 
   let currentPage = Math.max(1, Math.min(initialPage, totalPages));
-
   const getEmbed = (p) => (isFunction ? pages(p) : pages[p - 1]);
 
   const navRow = buildPaginationButtons({
     currentPage,
     totalPages,
     prefix,
-    disabled: totalPages <= 1
+    disabled: totalPages <= 1,
+    locale
   });
 
   const components = totalPages > 1 ? [navRow, ...extraRows] : [...extraRows];
@@ -185,7 +160,8 @@ async function paginateEmbed({
     const updatedRow = buildPaginationButtons({
       currentPage,
       totalPages,
-      prefix
+      prefix,
+      locale
     });
 
     await i.update({
@@ -199,7 +175,8 @@ async function paginateEmbed({
       currentPage,
       totalPages,
       prefix,
-      disabled: true
+      disabled: true,
+      locale
     });
     await message.edit({
       components: [disabledRow, ...extraRows]

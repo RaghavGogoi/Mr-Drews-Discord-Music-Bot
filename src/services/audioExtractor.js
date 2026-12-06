@@ -83,10 +83,11 @@ function isExplicitPlaylistUrl(rawUrl) {
 /**
  * Formats duration from seconds to MM:SS or HH:MM:SS
  * @param {number} totalSeconds
+ * @param {string} [liveLabel='LIVE']
  * @returns {string}
  */
-function formatDuration(totalSeconds) {
-  if (!totalSeconds || isNaN(totalSeconds) || totalSeconds <= 0) return 'Live / Unknown';
+function formatDuration(totalSeconds, liveLabel = 'LIVE') {
+  if (!totalSeconds || isNaN(totalSeconds) || totalSeconds <= 0) return liveLabel;
   const hrs = Math.floor(totalSeconds / 3600);
   const mins = Math.floor((totalSeconds % 3600) / 60);
   const secs = Math.floor(totalSeconds % 60);

@@ -1,4 +1,5 @@
 const config = require('../config');
+const { t } = require('../i18n');
 
 const LOOP_MODES = {
   OFF: 0,
@@ -11,6 +12,30 @@ const LOOP_NAMES = {
   [LOOP_MODES.TRACK]: 'Track 🔂',
   [LOOP_MODES.QUEUE]: 'Queue 🔁'
 };
+
+/**
+ * Returns a localized loop mode label (e.g. "Off", "Track", "Queue").
+ * @param {number} mode
+ * @param {string} [locale='en']
+ * @returns {string}
+ */
+function getLoopLabel(mode, locale = 'en') {
+  if (mode === LOOP_MODES.TRACK) return t(locale, 'loopTrack');
+  if (mode === LOOP_MODES.QUEUE) return t(locale, 'loopQueue');
+  return t(locale, 'loopOff');
+}
+
+/**
+ * Returns a localized loop mode description.
+ * @param {number} mode
+ * @param {string} [locale='en']
+ * @returns {string}
+ */
+function getLoopDescription(mode, locale = 'en') {
+  if (mode === LOOP_MODES.TRACK) return t(locale, 'loopDescTrack');
+  if (mode === LOOP_MODES.QUEUE) return t(locale, 'loopDescQueue');
+  return t(locale, 'loopDescOff');
+}
 
 class QueueManager {
   constructor() {
@@ -178,5 +203,7 @@ class QueueManager {
 module.exports = {
   QueueManager,
   LOOP_MODES,
-  LOOP_NAMES
+  LOOP_NAMES,
+  getLoopLabel,
+  getLoopDescription
 };

@@ -20,6 +20,8 @@ A high-performance Discord music bot built with **Node.js** and **Discord.js v14
   - Modal-based Volume control (1% - 200%)
   - Refresh button for progress bar updates
 - **Direct Message (DM) Control**: Run slash commands directly inside the bot's DM. The bot automatically discovers which voice channel you are currently in across shared servers, joins, and sends playback controls directly to your direct message chat.
+- **All-Language Support (`/language`)**: Supports all world languages with instant built-in packs, automatic Discord client locale detection (`auto`), localized slash command menus, and persistent caching.
+- **Persistent Personal Preferences (`/preferences`)**: Saves each user's personal language, default volume, default loop mode, favorite Lofi/24-7 station, and private reply preference to disk (`data/user-preferences.json`) so everything is remembered even after the bot goes offline and restarts.
 - **Voice Channel Retention**: The bot stays in the voice channel waiting for more songs and only initiates an idle leave timer when all human listeners leave the channel.
 
 ---
@@ -260,6 +262,8 @@ PM2 keeps your bot running in the background and restarts it automatically if th
 | `/seek` | `[seconds]` | Jump to a timestamp within the current song |
 | `/remove` | `[position]` | Remove a specific song from the queue |
 | `/clear` | *None* | Clear all songs from the queue |
+| `/language` | `[language]` | Set your personal language (all languages supported, saved across restarts) |
+| `/preferences` | `[options]` | View and customize your saved personal preferences |
 | `/help` | `[page]` | View interactive guide and documentation |
 
 ---

@@ -2,41 +2,43 @@ const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getVoiceContext } = require('../services/voiceService');
 const { getOrCreateMusicManager } = require('../managers/musicManager');
 const { createSuccessEmbed, createErrorEmbed } = require('../ui/embeds');
+const { getUserTranslator } = require('../i18n');
+const { getCommandDescLocalizations } = require('../i18n/commandLocalizations');
+const { userPreferences } = require('../services/userPreferences');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('stop')
     .setDescription('Stop music playback and clear the queue (remains in voice channel)')
+    .setDescriptionLocalizations(getCommandDescLocalizations('stop'))
     .setIntegrationTypes([0, 1])
     .setContexts([0, 1, 2]),
 
   async execute(interaction, client) {
+    const t = getUserTranslator(interaction.user.id, interaction.locale);
+    const prefs = userPreferences.get(interaction.user.id);
     const voiceContext = await getVoiceContext(client, interaction);
+
     if (voiceContext.error) {
-      const errEmbed = createErrorEmbed({
-        title: 'Voice Channel Required',
-        description: voiceContext.error
+      return interaction.reply({
+        embeds: [createErrorEmbed({ title: t('errVoiceReqTitle'), description: voiceContext.error, locale: t.locale })],
+        flags: MessageFlags.Ephemeral
       });
-      return interaction.reply({ embeds: [errEmbed], flags: MessageFlags.Ephemeral });
     }
 
     const musicManager = getOrCreateMusicManager(client, voiceContext.guild.id);
-    const wasPlaying = musicManager.isPlaying;
-    const queuedCount = musicManager.queue.queue.length;
-
     musicManager.stopPlayback();
 
-    const successEmbed = createSuccessEmbed({
-      title: 'Playback Stopped',
-      description: 'Stopped music playback, cleared all upcoming tracks, and reset the audio player.\n\n*The bot will remain connected to the voice channel waiting for your next song!*',
-      fields: [
-        { name: '⏹️ Status', value: 'Playback halted', inline: true },
-        { name: '🧹 Tracks Cleared', value: `\`${queuedCount} track(s)\``, inline: true },
-        { name: '🔊 Voice Channel', value: `\`${voiceContext.channel?.name || 'Voice Channel'}\``, inline: true }
-      ],
-      user: interaction.user
+    const embed = createSuccessEmbed({
+      title: `⏹️ ${t('stoppedTitle')}`,
+      description: t('stoppedDesc', { channel: voiceContext.channel?.name || 'Voice' }),
+      user: interaction.user,
+      locale: t.locale
     });
 
-    return interaction.reply({ embeds: [successEmbed] });
+    return interaction.reply({
+      embeds: [embed],
+      flags: prefs.privateReplies ? MessageFlags.Ephemeral : undefined
+    });
   }
 };

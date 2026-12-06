@@ -15,6 +15,10 @@ node_modules/
 temp_uploads/*
 !temp_uploads/.gitkeep
 
+# Persistent user preferences & runtime language cache
+data/*
+!data/.gitkeep
+
 # Logs
 logs/
 *.log

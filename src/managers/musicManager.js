@@ -13,6 +13,8 @@ const { createAudioStream, prefetchTrackStream } = require('../services/audioExt
 const { cleanupTempFile } = require('../services/fileHandler');
 const { createNowPlayingEmbed, createErrorEmbed, createInfoEmbed } = require('../ui/embeds');
 const { createMusicControllerRows } = require('../ui/components');
+const { getTranslator } = require('../i18n');
+const { userPreferences } = require('../services/userPreferences');
 
 class MusicManager {
   /**
@@ -35,6 +37,9 @@ class MusicManager {
     this.volume = config.DEFAULT_VOLUME;
     this.isPaused = false;
     this.isPlaying = false;
+    this.locale = 'en';
+    this.sessionVolumeModified = false;
+    this.sessionLoopModified = false;
 
     // Time tracking for live progress bar
     this.playbackStartTime = 0;
@@ -59,22 +64,63 @@ class MusicManager {
 
     this.audioPlayer.on('error', (err) => {
       console.error(`[Guild ${this.guildId} AudioPlayer Error]:`, err.message);
+      const current = this.queue.current;
+      const locale = this.getActiveLocale(current);
+      const t = getTranslator(locale);
+
       this._cleanupCurrentStream();
       this.isPlaying = false;
 
       if (this.textChannel) {
         const errorEmbed = createErrorEmbed({
-          title: 'Playback Stream Error',
-          description: `An error occurred during audio streaming: \`${err.message.slice(0, 150)}\`.\nSkipping to the next track in queue...`,
-          fields: [
-            { name: '🔄 Action', value: 'Auto-skipping problematic track', inline: true }
-          ]
+          title: t('errTitle'),
+          description: current
+            ? t('errStreamFailed', { title: current.title.slice(0, 55), url: current.webpageUrl || current.url })
+            : t('errLoadFailed', { error: err.message.slice(0, 120) }),
+          locale
         });
         this.textChannel.send({ embeds: [errorEmbed] }).catch(() => {});
       }
 
       this.playNext();
     });
+  }
+
+  /**
+   * Resolves the active UI language for guild-level controller / status messages.
+   * @param {object} [track]
+   * @returns {string}
+   */
+  getActiveLocale(track = this.queue.current) {
+    if (track?.requester?.id) {
+      return userPreferences.getEffectiveLanguage(track.requester.id, this.locale);
+    }
+    return this.locale || 'en';
+  }
+
+  /**
+   * Applies a user's persisted personal defaults (language, volume, loop) when starting an idle session.
+   * @param {string} userId
+   * @param {string|null} [discordLocale=null]
+   */
+  applyUserDefaults(userId, discordLocale = null) {
+    if (!userId) return;
+    if (discordLocale) {
+      userPreferences.touchDiscordLocale(userId, discordLocale);
+    }
+    this.locale = userPreferences.getEffectiveLanguage(userId, discordLocale);
+
+    if (!this.isPlaying && !this.queue.current) {
+      const prefs = userPreferences.get(userId);
+      if (!this.sessionVolumeModified) {
+        this.volume = prefs.defaultVolume !== null && prefs.defaultVolume !== undefined
+          ? prefs.defaultVolume
+          : config.DEFAULT_VOLUME;
+      }
+      if (!this.sessionLoopModified) {
+        this.queue.setLoop(prefs.defaultLoop ?? LOOP_MODES.OFF);
+      }
+    }
   }
 
   /**
@@ -148,6 +194,7 @@ class MusicManager {
       }
     }
 
+    const prevLocale = this.getActiveLocale(finishedTrack);
     const track = this.queue.next();
     if (!track) {
       this.isPlaying = false;
@@ -158,17 +205,18 @@ class MusicManager {
       this.checkVoiceChannelMembers();
 
       if (this.textChannel) {
+        const t = getTranslator(prevLocale);
         const infoEmbed = createInfoEmbed({
-          title: 'Queue Finished',
-          description: 'All queued songs have finished playing! The bot will remain in the voice channel waiting for your next song.',
-          fields: [
-            { name: '💡 Add More Music', value: 'Use `/play [query]`, `/playfile [file]`, or `/lofi` to resume playback anytime!', inline: false }
-          ]
+          title: t('queueFinishedTitle'),
+          description: t('queueFinishedDesc'),
+          locale: prevLocale
         });
         this.textChannel.send({ embeds: [infoEmbed] }).catch(() => {});
       }
       return;
     }
+
+    this.locale = this.getActiveLocale(track);
 
     this.cancelEmptyVoiceTimer();
     this.isPlaying = true;
@@ -202,13 +250,15 @@ class MusicManager {
       this._cleanupCurrentStream();
 
       if (this.textChannel) {
+        const locale = this.getActiveLocale(track);
+        const t = getTranslator(locale);
         const failEmbed = createErrorEmbed({
-          title: 'Failed to Stream Track',
-          description: `Could not extract audio stream for **[${track.title.slice(0, 60)}](${track.webpageUrl || track.url})**: \`${err.message.slice(0, 150)}\`. Skipping...`,
-          fields: [
-            { name: '👤 Artist', value: track.artist || 'Unknown', inline: true },
-            { name: '📡 Source', value: track.source || 'Web Audio', inline: true }
-          ]
+          title: t('errTitle'),
+          description: t('errStreamFailed', {
+            title: track.title.slice(0, 55),
+            url: track.webpageUrl || track.url
+          }),
+          locale
         });
         this.textChannel.send({ embeds: [failEmbed] }).catch(() => {});
       }
@@ -220,13 +270,15 @@ class MusicManager {
   /**
    * Sends or updates the persistent Now Playing Controller message.
    * @param {object} [track]
+   * @param {string} [overrideLocale]
    */
-  async sendControllerMessage(track = this.queue.current) {
+  async sendControllerMessage(track = this.queue.current, overrideLocale = null) {
     if (!track || !this.textChannel) return;
 
     const guild = this.client.guilds.cache.get(this.guildId);
     const guildName = guild?.name || 'Discord Server';
     const channelName = this.voiceChannel?.name || 'Voice Channel';
+    const locale = overrideLocale || this.getActiveLocale(track);
 
     const playerState = {
       isPaused: this.isPaused,
@@ -240,10 +292,11 @@ class MusicManager {
       playerState,
       this.queue,
       guildName,
-      channelName
+      channelName,
+      locale
     );
 
-    const components = createMusicControllerRows(playerState, this.queue.loopMode);
+    const components = createMusicControllerRows(playerState, this.queue.loopMode, locale);
 
     try {
       if (this.controllerMessage && !this.controllerMessage.deleted) {
@@ -319,6 +372,7 @@ class MusicManager {
    */
   setVolume(level) {
     this.volume = Math.max(1, Math.min(200, Math.round(level)));
+    this.sessionVolumeModified = true;
     if (this.audioResource?.volume) {
       this.audioResource.volume.setVolume(this.volume / 100);
     }
@@ -331,9 +385,22 @@ class MusicManager {
    * @returns {number}
    */
   cycleLoop() {
+    this.sessionLoopModified = true;
     const newMode = this.queue.cycleLoop();
     this.sendControllerMessage();
     return newMode;
+  }
+
+  /**
+   * Sets a specific loop mode and updates controller.
+   * @param {number} mode
+   * @returns {number}
+   */
+  setLoop(mode) {
+    this.sessionLoopModified = true;
+    this.queue.setLoop(mode);
+    this.sendControllerMessage();
+    return this.queue.loopMode;
   }
 
   /**
@@ -402,6 +469,8 @@ class MusicManager {
     this.playbackStartTime = 0;
     this.pauseStartTime = 0;
     this.accumulatedPauseMs = 0;
+    this.sessionVolumeModified = false;
+    this.sessionLoopModified = false;
 
     if (this.controllerMessage && !this.controllerMessage.deleted) {
       this.controllerMessage.edit({ components: [] }).catch(() => {});
@@ -457,13 +526,12 @@ class MusicManager {
 
       if (!humans || humans.size === 0) {
         if (this.textChannel) {
+          const locale = this.getActiveLocale();
+          const t = getTranslator(locale);
           const leaveEmbed = createInfoEmbed({
-            title: 'Auto-Disconnected',
-            description: 'Left the voice channel because all listeners have departed.',
-            fields: [
-              { name: '👋 Status', value: 'Voice session ended (channel empty)', inline: true },
-              { name: '💡 Reconnect', value: 'Join any voice channel and run `/play` to start again!', inline: false }
-            ]
+            title: t('autoLeftTitle'),
+            description: t('autoLeftDesc', { channel: channel?.name || 'Voice' }),
+            locale
           });
           this.textChannel.send({ embeds: [leaveEmbed] }).catch(() => {});
         }
@@ -488,6 +556,8 @@ class MusicManager {
   destroy() {
     this.cancelEmptyVoiceTimer();
     this._cleanupCurrentStream();
+    this.sessionVolumeModified = false;
+    this.sessionLoopModified = false;
 
     if (this.controllerMessage && !this.controllerMessage.deleted) {
       this.controllerMessage.edit({ components: [] }).catch(() => {});

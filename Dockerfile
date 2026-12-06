@@ -22,8 +22,8 @@ RUN npm ci --omit=dev
 # Copy application source
 COPY . .
 
-# Ensure temp directory exists
-RUN mkdir -p temp_uploads
+# Ensure runtime directories exist
+RUN mkdir -p temp_uploads data/locales-cache
 
 # Default run command
 CMD ["node", "src/index.js"]

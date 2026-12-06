@@ -4,9 +4,14 @@ require('dotenv').config();
 
 const BASE_DIR = path.resolve(__dirname, '..');
 const TEMP_UPLOADS_DIR = path.resolve(BASE_DIR, process.env.TEMP_UPLOADS_DIR || 'temp_uploads');
+const DATA_DIR = path.resolve(BASE_DIR, process.env.DATA_DIR || 'data');
+const LOCALE_CACHE_DIR = path.join(DATA_DIR, 'locales-cache');
+const USER_PREFS_FILE = path.join(DATA_DIR, 'user-preferences.json');
 
-if (!fs.existsSync(TEMP_UPLOADS_DIR)) {
-  fs.mkdirSync(TEMP_UPLOADS_DIR, { recursive: true });
+for (const dir of [TEMP_UPLOADS_DIR, DATA_DIR, LOCALE_CACHE_DIR]) {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
 }
 
 function validateConfig() {
@@ -48,6 +53,13 @@ module.exports = {
   // File paths
   BASE_DIR,
   TEMP_UPLOADS_DIR,
+  DATA_DIR,
+  LOCALE_CACHE_DIR,
+  USER_PREFS_FILE,
+
+  // Optional translation endpoint for rare/unlisted languages
+  LIBRETRANSLATE_URL: process.env.LIBRETRANSLATE_URL || null,
+  LIBRETRANSLATE_API_KEY: process.env.LIBRETRANSLATE_API_KEY || null,
 
   // Embed Colors (Discord hex integers)
   COLORS: {

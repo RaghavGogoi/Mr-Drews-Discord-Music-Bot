@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/index.js",
     "deploy": "node src/deploy-commands.js",
-    "check": "node --check src/index.js src/deploy-commands.js src/config.js"
+    "check": "node --check src/index.js src/deploy-commands.js src/config.js",
+    "test": "node tests/verify.js"
   },
   "keywords": [
     "discord",

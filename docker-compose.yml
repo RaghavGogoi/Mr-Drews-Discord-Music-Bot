@@ -7,3 +7,4 @@ services:
       - .env
     volumes:
       - ./temp_uploads:/app/temp_uploads
+      - ./data:/app/data

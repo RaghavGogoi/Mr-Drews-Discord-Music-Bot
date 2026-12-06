@@ -1,15 +1,18 @@
 const { PermissionsBitField } = require('discord.js');
+const { getUserTranslator } = require('../i18n');
 
 /**
  * Discovers and validates the voice channel context for a user.
  * Supports commands executed in both Guilds and Direct Messages (DM)!
+ * Localizes any error messages into the user's preferred language.
  *
  * @param {import('discord.js').Client} client
- * @param {import('discord.js').CommandInteraction} interaction
+ * @param {import('discord.js').CommandInteraction|import('discord.js').MessageComponentInteraction} interaction
  * @returns {Promise<{ guild: import('discord.js').Guild|null, channel: import('discord.js').VoiceBasedChannel|null, member: import('discord.js').GuildMember|null, isDM: boolean, error: string|null }>}
  */
 async function getVoiceContext(client, interaction) {
   const userId = interaction.user.id;
+  const t = getUserTranslator(userId, interaction.locale);
 
   // Case A: Command used directly inside a Guild
   if (interaction.guildId) {
@@ -26,7 +29,7 @@ async function getVoiceContext(client, interaction) {
         channel: null,
         member,
         isDM: false,
-        error: '❌ You must be connected to a voice channel in this server to use music commands!'
+        error: t('errNotInVoice')
       };
     }
 
@@ -35,17 +38,17 @@ async function getVoiceContext(client, interaction) {
     const perms = channel.permissionsFor(botMember);
 
     if (!perms?.has(PermissionsBitField.Flags.ViewChannel)) {
-      return { guild, channel: null, member, isDM: false, error: `❌ I do not have permission to **View** \`${channel.name}\`!` };
+      return { guild, channel: null, member, isDM: false, error: t('errNoViewPerm', { channel: channel.name }) };
     }
     if (!perms?.has(PermissionsBitField.Flags.Connect)) {
-      return { guild, channel: null, member, isDM: false, error: `❌ I do not have permission to **Connect** to \`${channel.name}\`!` };
+      return { guild, channel: null, member, isDM: false, error: t('errNoConnectPerm', { channel: channel.name }) };
     }
     if (!perms?.has(PermissionsBitField.Flags.Speak)) {
-      return { guild, channel: null, member, isDM: false, error: `❌ I do not have permission to **Speak** in \`${channel.name}\`!` };
+      return { guild, channel: null, member, isDM: false, error: t('errNoSpeakPerm', { channel: channel.name }) };
     }
     if (channel.userLimit && channel.members.size >= channel.userLimit && !perms.has(PermissionsBitField.Flags.MoveMembers)) {
       if (!channel.members.has(botMember.id)) {
-        return { guild, channel: null, member, isDM: false, error: `❌ The voice channel \`${channel.name}\` is currently full!` };
+        return { guild, channel: null, member, isDM: false, error: t('errChannelFull', { channel: channel.name }) };
       }
     }
 
@@ -53,7 +56,6 @@ async function getVoiceContext(client, interaction) {
   }
 
   // Case B: Command executed in Direct Message (DM)
-  // Scan all mutual guilds to find which server VC the user is actively connected to
   const guilds = Array.from(client.guilds.cache.values());
   let targetMatch = null;
 
@@ -65,7 +67,7 @@ async function getVoiceContext(client, interaction) {
 
     if (m?.voice?.channel) {
       targetMatch = { guild: g, channel: m.voice.channel, member: m };
-      break; // Found the user's active VC across mutual servers
+      break;
     }
   }
 
@@ -75,12 +77,7 @@ async function getVoiceContext(client, interaction) {
       channel: null,
       member: null,
       isDM: true,
-      error:
-        '❌ **No Active Voice Channel Found!**\n' +
-        'You used this command in a DM, but you are not connected to a voice channel in any server where I am present.\n\n' +
-        '👉 **To use DM control:**\n' +
-        '1. Join a voice channel in any server that shares this bot.\n' +
-        '2. Run `/play` or any music command right here in DM to remotely control the music!'
+      error: t('errDmNoVoice')
     };
   }
 
@@ -89,10 +86,22 @@ async function getVoiceContext(client, interaction) {
   const perms = channel.permissionsFor(botMember);
 
   if (!perms?.has(PermissionsBitField.Flags.Connect)) {
-    return { guild, channel: null, member, isDM: true, error: `❌ I found you in **${guild.name}** (\`${channel.name}\`), but I lack permission to **Connect** there!` };
+    return {
+      guild,
+      channel: null,
+      member,
+      isDM: true,
+      error: t('errDmNoConnect', { guild: guild.name, channel: channel.name })
+    };
   }
   if (!perms?.has(PermissionsBitField.Flags.Speak)) {
-    return { guild, channel: null, member, isDM: true, error: `❌ I found you in **${guild.name}** (\`${channel.name}\`), but I lack permission to **Speak** in \`${channel.name}\`!` };
+    return {
+      guild,
+      channel: null,
+      member,
+      isDM: true,
+      error: t('errDmNoSpeak', { guild: guild.name, channel: channel.name })
+    };
   }
 
   return { guild, channel, member, isDM: true, error: null };

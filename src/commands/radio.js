@@ -1,10 +1,11 @@
 const cmd24 = require('./24');
 const { SlashCommandBuilder } = require('discord.js');
+const { getCommandDescLocalizations } = require('../i18n/commandLocalizations');
 
-// Create exact clone under the name 'radio'
 const radioData = new SlashCommandBuilder()
   .setName('radio')
   .setDescription('Stream a continuous 24/7 live music station for your selected genre')
+  .setDescriptionLocalizations(getCommandDescLocalizations('radio24'))
   .setIntegrationTypes([0, 1])
   .setContexts([0, 1, 2]);
 

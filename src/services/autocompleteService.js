@@ -2,6 +2,7 @@ const axios = require('axios');
 const path = require('path');
 const config = require('../config');
 const { isSpotifyUrl, resolveSpotify } = require('./spotifyResolver');
+const { t } = require('../i18n');
 
 // In-memory cache for autocomplete results: query -> { timestamp, choices }
 const autocompleteCache = new Map();
@@ -319,12 +320,13 @@ async function getMusicSuggestions(rawQuery) {
  * Autocompletes tracks in the upcoming queue for commands like /remove.
  *
  * @param {import('../managers/musicManager').MusicManager} musicManager
- * @param {string|number} focusedValue
+ * @param {string|number} [focusedValue='']
+ * @param {string} [locale='en']
  * @returns {Array<{ name: string, value: number }>}
  */
-function getQueuePositionChoices(musicManager, focusedValue = '') {
+function getQueuePositionChoices(musicManager, focusedValue = '', locale = 'en') {
   if (!musicManager || !musicManager.queue || musicManager.queue.queue.length === 0) {
-    return [{ name: 'The upcoming queue is currently empty', value: 1 }];
+    return [{ name: t(locale, 'autocompleteQueueEmpty').slice(0, 100), value: 1 }];
   }
 
   const queue = musicManager.queue.queue;
